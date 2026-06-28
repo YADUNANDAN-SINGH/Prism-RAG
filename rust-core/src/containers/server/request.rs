@@ -2,7 +2,7 @@ use axum::{Router, Json, extract::{State, Query}, routing::{get, post}};
 use serde::{Deserialize, Serialize};
 use tower_http::cors::{Any, CorsLayer};
 use ndarray::Array1;
-use std::sync::Arc; 
+use std::sync::Arc;
 use crate::containers::models::models::{InMemoryStore, DocumentChunk};
 
 // 1. ADDED BACK: The struct to parse the incoming frontend query
@@ -30,34 +30,60 @@ pub struct SearchResponse {
     pub results: Vec<SearchResult>,
 }
 
-pub fn seed_database(store: &InMemoryStore) {
-    let mut vec1 = Array1::zeros(384); vec1[0] = 0.9; vec1[1] = 0.1;
-    let mut vec2 = Array1::zeros(384); vec2[100] = 0.9; vec2[101] = 0.1;
-    let mut vec3 = Array1::zeros(384); vec3[200] = 0.9; vec3[201] = 0.1;
+/// Pre-seed the database with interesting tech facts by vectorising each
+/// one through the Python embedding bridge so cosine similarity works
+/// correctly from the very first query.
+pub async fn seed_database(store: &InMemoryStore) {
+    let facts: Vec<(&str, &str)> = vec![
+        ("fact_1",  "Rust is a systems programming language focused on safety, speed, and concurrency. It achieves memory safety without a garbage collector through its ownership model."),
+        ("fact_2",  "React is a JavaScript library for building user interfaces. It uses a virtual DOM to efficiently update only the parts of the page that change."),
+        ("fact_3",  "Python is the most popular language for Artificial Intelligence and Machine Learning thanks to libraries like TensorFlow, PyTorch, and scikit-learn."),
+        ("fact_4",  "WebAssembly (WASM) allows languages like C, C++, and Rust to run in the browser at near-native speed, opening up new possibilities for web applications."),
+        ("fact_5",  "Transformer models, introduced in the 2017 paper Attention Is All You Need, are the foundation of modern large language models like GPT and Gemini."),
+        ("fact_6",  "Docker containers package an application with all of its dependencies into a standardised unit, making it easy to deploy consistently across environments."),
+        ("fact_7",  "TypeScript is a typed superset of JavaScript developed by Microsoft. It catches errors at compile time and improves developer experience in large codebases."),
+        ("fact_8",  "Vector databases store data as high-dimensional embeddings, enabling semantic search that understands meaning rather than just matching keywords."),
+        ("fact_9",  "Retrieval-Augmented Generation (RAG) combines a retrieval system with a generative AI model so answers are grounded in real documents instead of relying only on training data."),
+        ("fact_10", "The Rust Axum web framework is built on top of Tokio and Tower, providing a type-safe and ergonomic API for building async HTTP services."),
+    ];
 
-    store.add_chunk(DocumentChunk {
-        id: "doc_1".to_string(),
-        text: "Rust is a blazingly fast and memory-safe systems language.".to_string(),
-        dense_vector: vec1, 
-    });
-    store.add_chunk(DocumentChunk {
-        id: "doc_2".to_string(),
-        text: "React is a JavaScript library for building user interfaces.".to_string(),
-        dense_vector: vec2, 
-    });
-    store.add_chunk(DocumentChunk {
-        id: "doc_3".to_string(),
-        text: "Python is highly popular for Artificial Intelligence and Machine Learning.".to_string(),
-        dense_vector: vec3, 
-    });
-    println!("✅ Database successfully seeded with 384-Dimensional chunks!");
+    let client = reqwest::Client::new();
+    println!("⏳ Seeding database with {} facts via Python embedding bridge...", facts.len());
+
+    for (id, text) in &facts {
+        let payload = MessagePayLoad {
+            text: text.to_string(),
+        };
+
+        let py_response = client
+            .post("http://127.0.0.1:8000/process")
+            .json(&payload)
+            .send()
+            .await
+            .expect("Failed to reach Python embedding bridge – is it running on :8000?")
+            .json::<PythonEmbeddingResponse>()
+            .await
+            .expect("Failed to parse embedding response from Python bridge");
+
+        let dense_vector = Array1::from_vec(py_response.vector);
+
+        store.add_chunk(DocumentChunk {
+            id: id.to_string(),
+            text: text.to_string(),
+            dense_vector,
+        });
+
+        println!("   ✅ Seeded {}", id);
+    }
+
+    println!("🎉 Database seeded with {} real-vector facts!", facts.len());
 }
 
 pub async fn start_server() {
     let cors = CorsLayer::new().allow_origin(Any).allow_methods(Any).allow_headers(Any);
 
     let store = InMemoryStore::new();
-    seed_database(&store);
+    seed_database(&store).await;
 
     let shared_store = Arc::new(store);
 
@@ -65,7 +91,7 @@ pub async fn start_server() {
         .route("/search", get(search_handler))
         .route("/trigger-send", post(trigger_send_handler))
         .layer(cors)
-        .with_state(shared_store); 
+        .with_state(shared_store);
 
     let listener = tokio::net::TcpListener::bind("127.0.0.1:3000").await.unwrap();
     println!("🚀 Rust Core Server running on http://127.0.0.1:3000");

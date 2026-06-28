@@ -18,7 +18,7 @@ function App() {
     // 4. Output for Panel 3 (Terminal)
     const [output, setOutput] = useState('');
 
-    // 5. UI States - Added 'generating' to the allowed types here
+    // 5. UI States
     const [isStreaming, setIsStreaming] = useState(false);
     const [status, setStatus] = useState<'idle' | 'searching' | 'assembling' | 'generating' | 'done'>('idle');
 
