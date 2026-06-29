@@ -56,7 +56,7 @@ pub async fn seed_database(store: &InMemoryStore) {
         };
 
         let py_response = client
-            .post("http://127.0.0.1:8000/process")
+            .post("http://python-bridge:8000/process")
             .json(&payload)
             .send()
             .await
@@ -93,8 +93,8 @@ pub async fn start_server() {
         .layer(cors)
         .with_state(shared_store);
 
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:3000").await.unwrap();
-    println!("🚀 Rust Core Server running on http://127.0.0.1:3000");
+    let listener = tokio::net::TcpListener::bind("0.0.0.0:3000").await.unwrap();
+    println!("🚀 Rust Core Server running on http://0.0.0.0:3000");
     axum::serve(listener, app).await.unwrap();
 }
 
@@ -116,7 +116,7 @@ pub async fn search_handler(
 
     // 3. FIXED: Removed the semicolon that was breaking the chain
     let py_response = client
-        .post("http://127.0.0.1:8000/process")
+        .post("http://python-bridge:8000/process")
         .json(&payload)
         .send()
         .await
@@ -157,7 +157,7 @@ pub async fn trigger_send_handler(Query(params): Query<SearchQuery>) -> Result<S
     };
     
     let response = client
-        .post("http://127.0.0.1:8000/process") 
+        .post("http://python-bridge:8000/process") 
         .json(&payload)
         .send()
         .await

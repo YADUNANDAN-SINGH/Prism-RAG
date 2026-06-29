@@ -29,15 +29,45 @@ The project is built using a modern, multi-language architecture spanning three 
 
 ## Prerequisites
 
-To run Prism-RAG locally, you will need:
-- **Node.js** & **npm** (for the React UI)
-- **Rust** & **Cargo** (for the Rust Core)
-- **Python 3** (for the Python Bridge)
-- **Ollama** running locally with the `gemma4:12b` model pulled (`ollama run gemma4:12b`). Make sure `OLLAMA_ORIGINS='*'` is set in your environment so the React UI can communicate with it via CORS.
+- **Docker** & **Docker Compose** (recommended)
+- **Ollama** running locally with the `gemma4:12b` model pulled. Make sure `OLLAMA_ORIGINS='*'` is set in your environment so the React UI can communicate with it via CORS.
+
+```bash
+# Pull the model
+ollama run gemma4:12b
+
+# Enable CORS (add to your shell profile for persistence)
+export OLLAMA_ORIGINS='*'
+```
 
 ## How to run
 
-We provide a convenient bash script to start all services at once:
+### Docker (Recommended)
+
+The easiest way to run Prism-RAG is with Docker Compose. A single command builds and starts all three services:
+
+```bash
+docker compose up
+```
+
+This will:
+1. Build and start the **Python Bridge** on port `8000` (loads the SentenceTransformer embedding model).
+2. Wait for the Python Bridge to be healthy, then build and start the **Rust Core** on port `3000` (seeds the vector database with 10 tech facts).
+3. Build and serve the **React UI** via Nginx, accessible at [`http://localhost:5173`](http://localhost:5173).
+
+To stop all services:
+```bash
+docker compose down
+```
+
+To rebuild after code changes:
+```bash
+docker compose up --build
+```
+
+### Local Development (Without Docker)
+
+If you prefer to run without Docker, you will need **Node.js**, **Rust & Cargo**, and **Python 3** installed. Then use the provided bash script:
 
 ```bash
 ./run.sh
@@ -50,6 +80,23 @@ This script will:
 
 Press `Ctrl+C` in the terminal to gracefully shut down all services.
 
----
+## Architecture
 
-i will add more features into the project
+```
+┌──────────────┐     ┌──────────────┐     ┌──────────────┐
+│   React UI   │────▶│  Rust Core   │────▶│Python Bridge │
+│  (Frontend)  │     │  (Backend)   │     │ (Embeddings) │
+│  Port: 5173  │     │  Port: 3000  │     │  Port: 8000  │
+└──────┬───────┘     └──────────────┘     └──────────────┘
+       │
+       ▼
+┌──────────────┐
+│    Ollama    │
+│   (Local)    │
+│ Port: 11434  │
+└──────────────┘
+```
+
+- **React UI** → calls **Rust Core** for vector search, streams responses from **Ollama**.
+- **Rust Core** → calls **Python Bridge** to convert text into vector embeddings.
+- **Ollama** → runs locally on the host machine (not inside Docker).

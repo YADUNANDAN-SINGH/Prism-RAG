@@ -1,7 +1,7 @@
 export interface DocumentChunk {
   id: string;
   text: string;
-  similarityScore: number;
+  score: number;
   type?: 'dense' | 'sparse';
   metadata?: Record<string, any>;
   isWinning?: boolean;
