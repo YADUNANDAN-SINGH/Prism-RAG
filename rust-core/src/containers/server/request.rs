@@ -5,18 +5,29 @@ use ndarray::Array1;
 use std::sync::Arc;
 use crate::containers::models::models::{InMemoryStore, DocumentChunk};
 
-// 1. ADDED BACK: The struct to parse the incoming frontend query
+// --- Query Params ---
+
 #[derive(Deserialize)]
 pub struct SearchQuery {
     keyword: String,
     limit: Option<i32>
 }
 
+// --- Python Bridge ---
+
 #[derive(Deserialize)]
 pub struct PythonEmbeddingResponse {
+    #[allow(dead_code)]
     pub status: String,
     pub vector: Vec<f32>,
 }
+
+#[derive(Serialize)]
+pub struct MessagePayLoad {
+    pub text: String,
+}
+
+// --- Search Types ---
 
 #[derive(Serialize)]
 pub struct SearchResult {
@@ -79,6 +90,8 @@ pub async fn seed_database(store: &InMemoryStore) {
     println!("🎉 Database seeded with {} real-vector facts!", facts.len());
 }
 
+// --- Server Setup ---
+
 pub async fn start_server() {
     let cors = CorsLayer::new().allow_origin(Any).allow_methods(Any).allow_headers(Any);
 
@@ -89,7 +102,6 @@ pub async fn start_server() {
 
     let app = Router::new()
         .route("/search", get(search_handler))
-        .route("/trigger-send", post(trigger_send_handler))
         .layer(cors)
         .with_state(shared_store);
 
@@ -98,23 +110,23 @@ pub async fn start_server() {
     axum::serve(listener, app).await.unwrap();
 }
 
+// --- Handlers ---
+
 pub async fn search_handler(
-    State(store): State<Arc<InMemoryStore>>, 
+    State(store): State<Arc<InMemoryStore>>,
     Query(params): Query<SearchQuery>
 ) -> Json<SearchResponse> {
-    
+
     let limit = params.limit.unwrap_or(10) as usize;
-  
+
     println!("Received query from frontend -> keyword: '{}'", params.keyword);
 
     let client = reqwest::Client::new();
-    
-    // 2. FIXED: Capitalized MessagePayLoad
+
     let payload = MessagePayLoad {
         text: params.keyword.clone(),
     };
 
-    // 3. FIXED: Removed the semicolon that was breaking the chain
     let py_response = client
         .post("http://python-bridge:8000/process")
         .json(&payload)
@@ -125,12 +137,10 @@ pub async fn search_handler(
         .await
         .expect("Failed to parse response from Python server");
 
-    // 4. FIXED: Using Array1::from_vec and matching the variable name correctly
     let real_query_vector = Array1::from_vec(py_response.vector);
 
     let top_results = store.search(&real_query_vector, limit);
 
-    // 5. FIXED: Corrected the tuple order to (score, chunk)
     let mapped_results: Vec<SearchResult> = top_results.into_iter().map(|(chunk, score)| {
         SearchResult {
             id: chunk.id,
@@ -142,31 +152,4 @@ pub async fn search_handler(
     Json(SearchResponse {
         results: mapped_results,
     })
-}
-
-#[derive(Serialize)]
-pub struct MessagePayLoad{
-    pub text : String,
-}
-
-pub async fn trigger_send_handler(Query(params): Query<SearchQuery>) -> Result<String, String> {
-    let client = reqwest::Client::new();
-
-    let payload = MessagePayLoad {
-        text: params.keyword,
-    };
-    
-    let response = client
-        .post("http://python-bridge:8000/process") 
-        .json(&payload)
-        .send()
-        .await
-        .map_err(|e| format!("Request to FastAPI failed: {}", e))?;
-
-    let response_text = response
-        .text()
-        .await
-        .map_err(|e| format!("Failed to read FastAPI response: {}", e))?;
-
-    Ok(response_text)
 }

@@ -70,8 +70,8 @@ function App() {
         setStatus('done');
       } catch (error) {
           console.error("Ollama streaming failed:", error);
-          setOutput(">_ ERROR: Could not connect to local AI engine. Did you enable CORS via OLLAMA_ORIGINS='*’?");
-          setStatus('idle');
+          setOutput(">_ ERROR: Could not connect to local AI engine. Did you enable CORS via OLLAMA_ORIGINS='*'?");
+          setStatus('done');
       }
     };
     
@@ -85,13 +85,13 @@ function App() {
         setStatus('searching');
 
         try {
-            // Hit your Rust backend
-            const response = await fetch(`http://127.0.0.1:3000/search?keyword=${encodeURIComponent(query)}&limit=10`);
+            // Hit your Rust backend via nginx proxy
+            const response = await fetch(`/api/search?keyword=${encodeURIComponent(query)}&limit=10`);
             const data = await response.json();
             
             console.log("Found chunks from Rust! :", data.results);
             
-            // Step 1: Save the math results so Panel 1 can render them
+            // Step 1: Save the results so Panel 1 can render them
             setResults(data.results); 
             
             // Step 2: Instantly build the AI context matrix for Panel 2!

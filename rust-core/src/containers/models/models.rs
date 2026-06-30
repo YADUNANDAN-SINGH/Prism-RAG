@@ -44,4 +44,14 @@ impl InMemoryStore {
         results.truncate(top_k); // <------- Keep only the top_k results based on cosine similarity scores.
         results
     }
+
+    pub fn clear(&self) {
+        let mut chunks = self.chunks.write().unwrap();
+        chunks.clear();
+    }
+
+    pub fn len(&self) -> usize {
+        let chunks = self.chunks.read().unwrap();
+        chunks.len()
+    }
 }
